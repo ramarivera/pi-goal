@@ -1,0 +1,40 @@
+name: OpenSpec
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  delivery:
+    name: OpenSpec delivery
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check completed OpenSpec tasks
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && ! git rev-parse --verify --quiet --end-of-options "$BASE^{commit}" >/dev/null; then
+            if ! BASE=$(git rev-parse --verify --quiet HEAD^); then
+              echo "::notice::No previous commit to compare on this initial push."
+              exit 0
+            fi
+            echo "::notice::Previous push SHA unavailable. Comparing with HEAD^."
+          fi
+          node scripts/openspec-check.mts --base "$BASE"
